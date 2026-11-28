@@ -26,10 +26,3 @@ variable "key_name" {
 
 }
 
-variable "my_ip" {
-
-   description = "this is my public ip"
-   default = "125.62.127.247"
-   type = string
-  
-}

@@ -6,6 +6,7 @@ provider "aws" {
 
 
 resource "aws_instance" "web_server"{
+count = 2
 
 ami = var.ami_id
 instance_type = var.instance_type
@@ -17,15 +18,27 @@ vpc_security_group_ids = [aws_security_group.connection.id]
 
 tags = {
 
- name = "first_instance"
+ name = count.index == 0 ? "pioneer-nagios" : "pioneer-app"
 
 }
 
 }
 
-output "public_ip" {
+data "http" "my_ip"{
 
-  value = aws_instance.web_server.public_ip
+ url = "https://checkip.amazonaws.com"
 
+}
+
+output "nagios_public_ip" {
+
+  value = aws_instance.web_server[0].public_ip
+
+
+}
+
+output "app_public_ip" {
+
+  value = aws_instance.web_server[1].public_ip
 
 }

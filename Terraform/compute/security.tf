@@ -8,7 +8,7 @@ resource "aws_security_group" "connection" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["${var.my_ip}/32"]
+    cidr_blocks = ["${chomp(data.http.my_ip.response_body)}/32"]
   }
 
   # HTTP - Nagios Web UI
@@ -24,7 +24,7 @@ resource "aws_security_group" "connection" {
     from_port   = 5666
     to_port     = 5666
     protocol    = "tcp"
-    cidr_blocks = ["${var.my_ip}/32"]
+    cidr_blocks = ["${chomp(data.http.my_ip.response_body)}/32"]
   }
 
   # Outbound - allow all (needed for apt install)

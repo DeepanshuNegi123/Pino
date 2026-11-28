@@ -3,4 +3,88 @@
 3 . terraform show -> helps to display the running instance. details 
 4.  echo 'aws_instance.web_server.public_ip' | terraform console  
 5. aws_instance.resource_name.public_ip  ->  will fetch the publicip of that instance 
-6. 
+6. security group acts like a virtual firewall for your ec2 instance.
+   ingress means allowed incoming traffic and egress means outgoing traffic allowed.
+   ssh port -> 22 
+
+   ingress {
+
+    form_port = 22
+    to_port = 22
+    protocol = "tcp"
+    cidr_blocks = [${var.public_ip}/32]
+
+
+   }
+
+
+multiple services on same ec2 :
+
+1. ec2 instance 
+   react 5173
+   nodejs 5000
+   apache/nginx 80
+
+   method one :
+   ec2 instance 
+
+   port 80 for nagious 
+   port 5173 for frontend and 5000 for backend .
+
+   ingress{
+
+      from_port = 5173
+      to_port = 5173
+      protocol = "tcp"
+      cidr=['0.0.0.0/0']
+
+   }
+
+   ingress{
+
+      from_port = 5000
+      to_port = 5000
+      protocol = "tcp"
+      cidr=['0.0.0.0/0']
+
+   }
+   
+   
+   method 2 :
+
+                 Browser
+                    |
+                    | Port 80
+                    v
+               AWS Security
+                  Group
+                    |
+                    v
+                  Nginx
+                (Port 80)
+                    |
+          +---------+---------+
+          |                   |
+          v                   v
+     Frontend              Backend
+     Port 5173             Port 5000
+
+
+PROBLEMS :
+PUBLIC IP INITIALISATION
+SEPARATE INSTANCES for monitoring and application 
+who manages ansible , like hashicorp manages terraform . 
+
+ansible_user=ubuntu means connect using ubuntu linux account.
+
+
+
+---
+- name:
+- hosts: 
+- became:
+
+
+  vars:
+    keypair:
+    
