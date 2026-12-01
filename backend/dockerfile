@@ -1,0 +1,17 @@
+# Use a lightweight Alpine Linux Node image (~50MB vs Ubuntu's ~500MB)
+FROM node:20-alpine
+
+WORKDIR /app/backend
+
+# Copy dependency files first (leverages Docker caching)
+COPY backend/package*.json ./
+RUN npm ci --omit=dev
+
+# Copy backend source and shared seed data referenced by service/dbservice.js
+COPY backend/ ./
+COPY user/src/data/mockTopics.js /app/user/src/data/mockTopics.js
+
+# Backend listens on port 5000
+EXPOSE 5000
+
+CMD ["node", "server.js"]

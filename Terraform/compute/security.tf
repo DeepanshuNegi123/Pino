@@ -27,6 +27,7 @@ resource "aws_security_group" "connection" {
     cidr_blocks = ["${chomp(data.http.my_ip.response_body)}/32"]
   }
 
+
   # Outbound - allow all (needed for apt install)
   egress {
     from_port   = 0

@@ -1,34 +1,36 @@
 ---
-- name: Install and configure application structure
+- name: Deploy Pioneer with Docker
   hosts: sshhost2
   become: yes
 
-  vars: 
+  vars:
     repo_url: "https://github.com/DeepanshuNegi123/Pino.git"
     app_dir: "/var/www/pioneer"
 
   tasks:
     - name: Update apt package cache
-      apt: 
+      apt:
         update_cache: yes
 
-    - name: Install git, curl, and nginx
+    - name: Install git, Docker, and Docker Compose plugin
       apt:
-        name: 
-          - git 
-          - curl
-          - nginx
+        name:
+          - git
+          - docker.io
+          - docker-compose-v2
         state: present
 
-    - name: Add NodeSource Node.js 20.x repository
-      shell: "curl -fsSL https://deb.nodesource.com/setup_20.x | bash -"
-      args:
-        creates: /etc/apt/sources.list.d/nodesource.list
+    - name: Ensure Docker service is enabled and running
+      systemd:
+        name: docker
+        enabled: yes
+        state: started
 
-    - name: Install Node.js
-      apt:
-        name: nodejs
-        state: present
+    - name: Add ubuntu user to docker group
+      user:
+        name: ubuntu
+        groups: docker
+        append: yes
 
     - name: Ensure target directory exists and has permissions
       file:
@@ -46,75 +48,7 @@
         force: yes
       become_user: ubuntu
 
-    - name: Install backend dependencies
-      shell: npm install --omit=dev
+    - name: Build and start application containers with Docker Compose
+      command: docker compose up --build -d --remove-orphans
       args:
-        chdir: "{{ app_dir }}/backend"
-      become_user: ubuntu
-
-    - name: Install frontend dependencies
-      shell: npm install
-      args:
-        chdir: "{{ app_dir }}/user"
-      become_user: ubuntu
-
-    - name: Build frontend static files
-      shell: npm run build
-      args:
-        chdir: "{{ app_dir }}/user"
-      become_user: ubuntu
-
-    - name: Configure Nginx site
-      template:
-        src: templates/pioneer-nginx.j2
-        dest: /etc/nginx/sites-available/pioneer
-      notify: Reload Nginx
-
-    - name: Enable Nginx site
-      file:
-        src: /etc/nginx/sites-available/pioneer
-        dest: /etc/nginx/sites-enabled/pioneer
-        state: link
-      notify: Reload Nginx
-
-    - name: Remove default Nginx site
-      file:
-        path: /etc/nginx/sites-enabled/default
-        state: absent
-      notify: Reload Nginx
-
-    - name: Create systemd service for Node.js backend
-      copy:
-        dest: /etc/systemd/system/pioneer-backend.service
-        content: |
-          [Unit]
-          Description=Pioneer Express Backend
-          After=network.target
-
-          [Service]
-          Type=simple
-          User=ubuntu
-          WorkingDirectory={{ app_dir }}/backend
-          ExecStart=/usr/bin/node server.js
-          Restart=always
-          RestartSec=5
-          Environment=PORT=5000
-
-          [Install]
-          WantedBy=multi-user.target
-
-    - name: Reload systemd daemon
-      systemd:
-        daemon_reload: yes
-
-    - name: Enable and start backend service
-      systemd:
-        name: pioneer-backend
-        enabled: yes
-        state: restarted
-
-  handlers:
-    - name: Reload Nginx
-      systemd:
-        name: nginx
-        state: reloaded
+        chdir: "{{ app_dir }}"

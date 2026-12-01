@@ -1,0 +1,10 @@
+**/node_modules
+.git
+.terraform
+Ansible
+Terraform
+Nagious
+user/dist
+*.log
+*.tfstate
+*.tfstate.*
