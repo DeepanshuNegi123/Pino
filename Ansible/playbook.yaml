@@ -44,7 +44,7 @@
         - "{{ nagios_dir }}/conf.d"
 
     - name: Copy Pioneer monitoring config
-      copy:
+      template:
         src: ../Nagious/pioneer-app.cfg
         dest: "{{ nagios_dir }}/conf.d/pioneer-app.cfg"
         owner: ubuntu
