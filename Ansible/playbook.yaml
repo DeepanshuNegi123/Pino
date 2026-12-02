@@ -1,30 +1,96 @@
 ---
-- name: Install and Configure Nagios
-  hosts: sshhost  # here we find inventory file and then get the values
+- name: Deploy Nagios with Docker
+  hosts: sshhost
   become: yes
 
-  tasks:
+  vars:
+    nagios_dir: "/opt/nagios"
+    nagios_user: "nagiosadmin"
+    nagios_pass: "Pioneer@123"
 
+  tasks:
     - name: Update apt package cache
       apt:
         update_cache: yes
 
-    - name: Install Nagios and dependencies
+    - name: Install Docker and Docker Compose plugin
       apt:
         name:
-          - nagios4
-          - nagios-plugins
-          - nagios-nrpe-plugin
+          - docker.io
+          - docker-compose-v2
         state: present
 
-    - name: Enable Nagios service
-      service:
-        name: nagios4
+    - name: Ensure Docker service is enabled and running
+      systemd:
+        name: docker
         enabled: yes
         state: started
 
-    - name: Enable Apache2 service (Nagios web UI)
-      service:
-        name: apache2
-        enabled: yes
-        state: started
+    - name: Add ubuntu user to docker group
+      user:
+        name: ubuntu
+        groups: docker
+        append: yes
+
+    - name: Create Nagios directories
+      file:
+        path: "{{ item }}"
+        state: directory
+        owner: ubuntu
+        group: ubuntu
+        mode: '0755'
+      loop:
+        - "{{ nagios_dir }}"
+        - "{{ nagios_dir }}/conf.d"
+
+    - name: Copy Pioneer monitoring config
+      copy:
+        src: ../Nagious/pioneer-app.cfg
+        dest: "{{ nagios_dir }}/conf.d/pioneer-app.cfg"
+        owner: ubuntu
+        group: ubuntu
+        mode: '0644'
+
+    - name: Create docker-compose.yml for Nagios
+      copy:
+        dest: "{{ nagios_dir }}/docker-compose.yml"
+        owner: ubuntu
+        group: ubuntu
+        mode: '0644'
+        content: |
+          services:
+            nagios:
+              image: jasonrivers/nagios:latest
+              container_name: pioneer-nagios
+              restart: always
+              ports:
+                - "80:80"
+              volumes:
+                - ./conf.d:/opt/nagios/etc/conf.d
+              environment:
+                - NAGIOSADMIN_USER={{ nagios_user }}
+                - NAGIOSADMIN_PASS={{ nagios_pass }}
+
+    - name: Start Nagios container with Docker Compose
+      command: docker compose up -d --remove-orphans
+      args:
+        chdir: "{{ nagios_dir }}"
+
+    - name: Wait for Nagios config file inside container
+      command: docker exec pioneer-nagios test -f /opt/nagios/etc/nagios.cfg
+      register: nagios_cfg_check
+      retries: 10
+      delay: 3
+      until: nagios_cfg_check.rc == 0
+
+    - name: Enable custom Nagios configuration directory
+      command: >
+        docker exec pioneer-nagios sh -c
+        "grep -qxF 'cfg_dir=/opt/nagios/etc/conf.d' /opt/nagios/etc/nagios.cfg ||
+        echo 'cfg_dir=/opt/nagios/etc/conf.d' >> /opt/nagios/etc/nagios.cfg"
+
+    - name: Verify Nagios configuration
+      command: docker exec pioneer-nagios /opt/nagios/bin/nagios -v /opt/nagios/etc/nagios.cfg
+
+    - name: Restart Nagios
+      command: docker restart pioneer-nagios
