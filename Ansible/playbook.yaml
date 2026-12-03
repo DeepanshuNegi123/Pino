@@ -26,12 +26,7 @@
         name: docker
         enabled: yes
         state: started
-
-    - name: Add ubuntu user to docker group
-      user:
-        name: ubuntu
-        groups: docker
-        append: yes
+        
 
     - name: Create Nagios directories
       file:
@@ -71,27 +66,17 @@
               environment:
                 - NAGIOSADMIN_USER={{ nagios_user }}
                 - NAGIOSADMIN_PASS={{ nagios_pass }}
+              healthcheck:
+                test: ["CMD", "test", "-f", "/opt/nagios/etc/nagios.cfg"]
+                interval: 3s
+                timeout: 2s
+                retries: 10
 
     - name: Start Nagios container with Docker Compose
-      command: docker compose up -d --remove-orphans
+      command: docker compose up -d --wait --remove-orphans
       args:
         chdir: "{{ nagios_dir }}"
 
-    - name: Wait for Nagios config file inside container
-      command: docker exec pioneer-nagios test -f /opt/nagios/etc/nagios.cfg
-      register: nagios_cfg_check
-      retries: 10
-      delay: 3
-      until: nagios_cfg_check.rc == 0
+    
 
-    - name: Enable custom Nagios configuration directory
-      command: >
-        docker exec pioneer-nagios sh -c
-        "grep -qxF 'cfg_dir=/opt/nagios/etc/conf.d' /opt/nagios/etc/nagios.cfg ||
-        echo 'cfg_dir=/opt/nagios/etc/conf.d' >> /opt/nagios/etc/nagios.cfg"
-
-    - name: Verify Nagios configuration
-      command: docker exec pioneer-nagios /opt/nagios/bin/nagios -v /opt/nagios/etc/nagios.cfg
-
-    - name: Restart Nagios
-      command: docker restart -t 2 pioneer-nagios
+    

@@ -84,18 +84,20 @@ Without DevOps, deploying this app manually on a cloud server means:
 ### 6) Ansible (Configuration Management & Deployment)
 - **What it does:** Connects over SSH from your control machine to EC2 instances (agentless—nothing needs to be pre-installed on EC2 except SSH and Python) and executes YAML playbooks.
 - **Files in `Ansible/`:**
-  - `inventory.ini`: Lists server IPs and SSH keys (`[sshhost]` = Nagios EC2, `[sshhost2]` = App EC2).
+  - `inventory.ini`: Lists server IPs and SSH keys (`[sshhost]` = `nagios_server`, `[sshhost2]` = `application_server`).
   - `application.yaml`: Installs `git`, `docker.io`, `docker-compose-v2` on App EC2, clones the GitHub repo into `/var/www/pioneer`, and runs `docker compose up --build -d --remove-orphans`.
-  - `playbook.yaml`: Installs `docker.io` and `docker-compose-v2` on Nagios EC2, writes `/opt/nagios/docker-compose.yml`, and starts the `jasonrivers/nagios:latest` container on Port `80`.
+  - `playbook.yaml`: Installs `docker.io` and `docker-compose-v2` on Nagios EC2, renders `Nagious/pioneer-app.cfg` into `/opt/nagios/conf.d/pioneer-app.cfg` (dynamically injecting the App EC2 IP from `inventory.ini`), mounts `./conf.d:/opt/nagios/etc/conf.d`, enables `cfg_dir=/opt/nagios/etc/conf.d` in `nagios.cfg`, validates config with `nagios -v`, and restarts `pioneer-nagios`.
 
 ### 7) Nagios (Continuous Monitoring)
-- **What it does:** Runs on its own dedicated EC2 instance (`pioneer-nagios`) to continuously check whether the App EC2, website, and API are healthy, and flags **OK / WARNING / CRITICAL** states in a web dashboard. *(Detailed breakdown in Section 7).*
+- **What it does:** Runs on its own dedicated EC2 instance (`pioneer-nagios`) using `jasonrivers/nagios:latest` to continuously monitor the App EC2 (`pioneer-app`), checking both **Pioneer Frontend** (`/`) and **Pioneer Backend API** (`/api/health` expecting `"online"`) every 1 minute.
+- **File in `Nagious/`:**
+  - `Nagious/pioneer-app.cfg`: Jinja2 Nagios configuration template defining `check_pioneer_frontend`, `check_pioneer_api_health`, host `pioneer-app`, and its 2 services. *(Detailed breakdown in Section 7).*
 
 ---
 
 ## 4. How All Tools Work Together (Step-by-Step Story)
 
-1. **Developer pushes code** (React, Express, Dockerfiles, Compose) to **GitHub**.
+1. **Developer pushes code** (React, Express, Dockerfiles, Compose, Ansible, `Nagious/pioneer-app.cfg`) to **GitHub**.
 2. **Terraform** talks to **AWS APIs** and creates:
    - Security Group (`nagios-sg`)
    - EC2 #1 (`pioneer-nagios`)
@@ -107,9 +109,10 @@ Without DevOps, deploying this app manually on a cloud server means:
    - Runs `docker compose up --build -d` $\to$ builds `pioneer-frontend` (Nginx + React) and `pioneer-backend` (Node/Express) images locally into `/var/lib/docker/` and starts both containers.
 5. **Ansible (`playbook.yaml`)** SSHs into **EC2 #1 (`pioneer-nagios`)**:
    - Installs Docker + Compose.
-   - Pulls `jasonrivers/nagios:latest` from Docker Hub and starts the Nagios container on Port `80`.
+   - Renders `Nagious/pioneer-app.cfg` using `hostvars['application_server']['ansible_host']` from `inventory.ini` into `/opt/nagios/conf.d/pioneer-app.cfg`.
+   - Pulls `jasonrivers/nagios:latest` from Docker Hub, mounts `./conf.d:/opt/nagios/etc/conf.d`, ensures `cfg_dir=/opt/nagios/etc/conf.d` is active inside `nagios.cfg`, validates with `/opt/nagios/bin/nagios -v`, and restarts the container.
 6. **Students / Users** open `http://<app_public_ip>/` $\to$ hit **Nginx (Port 80)** $\to$ Nginx serves React or proxies `/api/` & `/uploads/` to **Backend (Port 5000)**.
-7. **Nagios EC2** sends periodic health checks to **App EC2** over the network and displays live health status on `http://<nagios_public_ip>/`.
+7. **Nagios EC2** checks `pioneer-app` over Port `80` (`/` and `/api/health`) and displays live status for both **Pioneer Frontend** and **Pioneer Backend API** on `http://<nagios_public_ip>/`.
 
 ---
 
@@ -124,10 +127,11 @@ flowchart LR
     AWS -->|"Public IPs"| INV["Ansible inventory.ini"]
     INV --> ANS1["Ansible: application.yaml -> App EC2"]
     INV --> ANS2["Ansible: playbook.yaml -> Nagios EC2"]
+    CFG["Nagious/pioneer-app.cfg (Template)"] -->|"Injects App IP"| ANS2
     GH -->|"git clone"| ANS1
     ANS1 -->|"docker compose up --build -d"| APP["App Containers (Nginx :80 + Node :5000)"]
-    ANS2 -->|"docker compose up -d"| NAG["Nagios Container (:80)"]
-    NAG -->|"Monitors HTTP /api/health"| APP
+    ANS2 -->|"docker compose up -d + cfg_dir"| NAG["Nagios Container (:80)"]
+    NAG -->|"Monitors / & /api/health"| APP
 ```
 
 ### Flow Chart B: Live User Request & Container Networking
@@ -211,17 +215,20 @@ Whether on bare-metal or inside Docker Nagios, custom plugins follow the exact s
 - **Don't** omit `exit 0/1/2/3` or print huge multi-line HTML dumps.
 - **Don't** mount an empty folder directly over `/opt/nagios/etc` in Docker (that hides Nagios's built-in `nagios.cfg` and `commands.cfg`—mount specific files into `/opt/nagios/etc/conf.d/` instead).
 
-### How Nagios Communicates with the App EC2
-1. **External App Monitoring (Port `80`):**
-   - Nagios calls `http://<app_public_ip>/` and `http://<app_public_ip>/api/health`.
-   - One check tests **AWS network + Port 80 + Docker + Nginx + Express backend** all together.
-2. **Internal OS Monitoring (Port `5666` via NRPE):**
-   - Requires installing `nagios-nrpe-server` on the App EC2 and opening Port `5666` **from the Nagios EC2's IP** in `Terraform/compute/security.tf`.
-   - Allows Nagios to inspect internal CPU load, disk space, and running processes on the App EC2.
+### How Nagios Communicates with the App EC2 (Implemented in `Nagious/pioneer-app.cfg`)
+1. **External App Monitoring (Port `80` — Active Now):**
+   - `Nagious/pioneer-app.cfg` defines two commands using Nagios's built-in `check_http` plugin:
+     - `check_pioneer_frontend`: `$USER1$/check_http -I $HOSTADDRESS$ -p 80 -u /`
+     - `check_pioneer_api_health`: `$USER1$/check_http -I $HOSTADDRESS$ -p 80 -u /api/health -s "online"`
+   - Host `pioneer-app` receives the App EC2's IP dynamically via Ansible (`{{ hostvars['application_server']['ansible_host'] }}`) and uses `check_pioneer_frontend` as its host check (so AWS blocking ICMP Ping never triggers false `DOWN` alerts).
+   - One `/api/health` check verifies **AWS network + Port 80 + Docker + Nginx + Express backend** all at once.
+2. **Internal OS Monitoring (Port `5666` via NRPE — Optional Future Add-on):**
+   - Requires installing `nagios-nrpe-server` on the App EC2 and opening Port `5666` **from the Nagios EC2's IP** in `Terraform/compute/security.tf` to inspect internal CPU load, disk space, and running processes.
 
 ### Why We Switched Nagios from Native `apt` to Docker
 - Native Ubuntu `nagios4` + `apache2` restricts `/nagios4` to localhost (`127.0.0.1`) and requires manual `htdigest`/Apache module setup, frequently causing **`403 Forbidden`**.
 - Running `jasonrivers/nagios:latest` in Docker keeps Apache + PHP + CGI pre-configured *inside* the container so the dashboard works cleanly on Port `80` with zero host Apache configuration.
+- `Ansible/playbook.yaml` automatically mounts `/opt/nagios/conf.d` into `/opt/nagios/etc/conf.d`, waits for `nagios.cfg` inside the container, appends `cfg_dir=/opt/nagios/etc/conf.d`, validates syntax via `/opt/nagios/bin/nagios -v /opt/nagios/etc/nagios.cfg`, and restarts the container.
 
 ---
 
@@ -258,12 +265,13 @@ ansible-playbook -i inventory.ini playbook.yaml
 
 ### Docker & Docker Compose (On App EC2 `/var/www/pioneer` or Nagios EC2 `/opt/nagios`)
 ```bash
-docker compose up --build -d --remove-orphans   # Build & start in background
-docker compose ps                                # Check running containers
-docker compose logs -f                           # View live container logs
-docker compose down                              # Stop & remove containers
-docker images                                    # List images stored in /var/lib/docker
-docker exec -it <container_name> sh              # Open shell inside container
+docker compose up --build -d --remove-orphans               # Build & start in background
+docker compose ps                                            # Check running containers
+docker compose logs -f                                       # View live container logs
+docker compose down                                          # Stop & remove containers
+docker images                                                # List images stored in /var/lib/docker
+docker exec pioneer-nagios /opt/nagios/bin/nagios -v /opt/nagios/etc/nagios.cfg  # Validate Nagios cfg
+docker exec -it <container_name> sh                          # Open shell inside container
 ```
 
 ---
@@ -275,7 +283,9 @@ docker exec -it <container_name> sh              # Open shell inside container
 | **1** | **Heavy Ansible Playbook & EC2 Freeze Risk** | Original `application.yaml` (120 lines) installed Node, Nginx, systemd, and ran `npm run build` directly on bare-metal `t3.micro` (only **1 GB RAM**), risking OOM crashes and CPU credit exhaustion. | Containerized frontend & backend using Docker + multi-stage `nginx:alpine` build; reduced `application.yaml` to 54 lines. |
 | **2** | **Backend Container Crash (`ERR_MODULE_NOT_FOUND`)** | `backend/service/dbservice.js` imports `../../user/src/data/mockTopics.js`, which wasn't available when Docker only copied `./backend`. | Set `backend` build context to `.` in `docker-compose.yml` and copied `user/src/data/mockTopics.js` into `/app/user/src/data/mockTopics.js` inside `backend/dockerfile`. |
 | **3** | **Nagios `403 Forbidden` Error on `/nagios4`** | Ubuntu's `nagios4` Apache config (`nagios4-cgi.conf`) restricts access to `127.0.0.1` and requires Digest auth + CGI/PHP configuration out of the box. | Replaced native `nagios4`/`apache2` setup in `Ansible/playbook.yaml` with `jasonrivers/nagios:latest` via Docker Compose (pre-configured Apache inside container). |
-| **4** | **Git Commit Ignored Changes (`Everything up-to-date`)** | On WSL, `cd ansible` (lowercase `a`) worked on Windows NTFS, **but Git is case-sensitive** and tracks `Ansible/` (capital `A`), so `git add playbook.yaml` matched nothing. | Always run Git commands from `/mnt/d/Pioneer` using exact casing (`git add Ansible/playbook.yaml`). |
-| **5** | **Frontend API Routing & PDF Upload Limit** | Production React calls `/api/...` and `/uploads/...`; Nginx defaults to 1 MB max upload size (`413 Payload Too Large`) and returns 404 on React Router page refreshes. | Configured `user/nginx.conf` with `try_files $uri $uri/ /index.html;`, `client_max_body_size 20M;`, and reverse proxy rules to `http://backend:5000`. |
-| **6** | **AWS Blocking Nagios Ping & NRPE (`5666`)** | AWS Security Groups block ICMP Ping by default, causing Nagios's default `check_ping` to report a healthy EC2 as `DOWN`. Also, `5666` in `security.tf` only allowed `my_ip/32`. | Use `check_http` (Port `80`) for host/app health checks, and only open `5666` between EC2s (`self = true`) if enabling NRPE OS metrics. |
-| **7** | **Where Are Docker Images Stored?** | Confusion on whether images go to AWS ECR/S3 or stay on EC2. | In Option 1 (`git clone` + `docker compose up --build`), images are stored locally on EC2's EBS disk at `/var/lib/docker/`. For zero-build EC2 deployments in larger teams, pre-built images are pushed to **Amazon ECR**. |
+| **4** | **App EC2 IP Changes on Every Recreate** | Hardcoding the App EC2 IP in Nagios config breaks whenever EC2 restarts or Terraform recreates instances. | Made `Nagious/pioneer-app.cfg` a Jinja2 template using `{{ hostvars['application_server']['ansible_host'] }}` so `playbook.yaml` auto-injects the latest IP from `inventory.ini`. |
+| **5** | **Custom `conf.d/` Not Loaded or Verified in Container** | Mounting an empty directory over `/opt/nagios/etc` wipes built-in `nagios.cfg`; also `conf.d` must be registered in `nagios.cfg`. | Mounted only `./conf.d:/opt/nagios/etc/conf.d`, waited for `nagios.cfg`, ensured `cfg_dir=/opt/nagios/etc/conf.d`, validated with `nagios -v`, and restarted `pioneer-nagios`. |
+| **6** | **Git Commit Ignored Changes (`Everything up-to-date`)** | On WSL, `cd ansible` (lowercase `a`) worked on Windows NTFS, **but Git is case-sensitive** and tracks `Ansible/` (capital `A`), so `git add playbook.yaml` matched nothing. | Always run Git commands from `/mnt/d/Pioneer` using exact casing (`git add Ansible/playbook.yaml`). |
+| **7** | **Frontend API Routing & PDF Upload Limit** | Production React calls `/api/...` and `/uploads/...`; Nginx defaults to 1 MB max upload size (`413 Payload Too Large`) and returns 404 on React Router page refreshes. | Configured `user/nginx.conf` with `try_files $uri $uri/ /index.html;`, `client_max_body_size 20M;`, and reverse proxy rules to `http://backend:5000`. |
+| **8** | **AWS Blocking Nagios Ping & NRPE (`5666`)** | AWS Security Groups block ICMP Ping by default, causing Nagios's default `check_ping` to report a healthy EC2 as `DOWN`. Also, `5666` in `security.tf` only allowed `my_ip/32`. | Configured `pioneer-app` host in `Nagious/pioneer-app.cfg` to use `check_pioneer_frontend` (Port `80` HTTP) instead of Ping, and kept `5666` optional for future NRPE OS checks. |
+| **9** | **Where Are Docker Images Stored?** | Confusion on whether images go to AWS ECR/S3 or stay on EC2. | In Option 1 (`git clone` + `docker compose up --build`), images are stored locally on EC2's EBS disk at `/var/lib/docker/`. For zero-build EC2 deployments in larger teams, pre-built images are pushed to **Amazon ECR**. |
