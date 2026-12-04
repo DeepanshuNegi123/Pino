@@ -28,3 +28,5 @@ csrf -> resource forging
 
 client side storage :
 httponly cookie , in-memory , local storage and session storage , native os keychain 
+
+added fix 24 
