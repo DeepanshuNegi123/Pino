@@ -1,0 +1,30 @@
+
+json web token will work like 
+
+
+below i have json web tokens 
+1. jwt works 100% offline jwt.sign and jwt.verify needs local math .
+2. part 1 is header  -> holds the meta data of token itself , what type of token is it and cryptographic algo used to sign it .
+   part 2 is payload -> contains the data of user and expiry of the token and formed at 
+   part 3 is signature -> seal created by hashing the encoded header and payload together with secret key.
+
+how the jwt works here like we build a token after that all three things like :
+a> header payload combined will be used to make a signature using sha256 with secretkey the data given is a token .
+b> when a user enters on a site a token is  delivered to server where we checks the authentication like :
+   if payload + header + secretkey = previoustoken generated and is it not expired.
+
+
+{
+
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzEyMyIsInVzZXJuYW1lIjoibWVvd0BnbWFpbC5jb20iLCJyb2xlIjoibWVvdyIsImlhdCI6MTc5NjM4ODI1NCwiZXhwIjoxNzk2Mzg4MzE0fQ.Vj7I7z5RepSRdCUHZQKqFnKInV0pJ5pTdPpcnIuUtbg
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyXzEyMyIsInVzZXJuYW1lIjoibWVvd0BnbWFpbC5jb20iLCJyb2xlIjoibWVvdyIsImlhdCI6MTc5NjM4ODI5MiwiZXhwIjoxNzk2Mzg4MzUyfQ.OhLmCsq5CxQtdHkDOj5PJ3V0SgPu47byzNuksCkETVY
+}
+
+
+json web tokens are stored  on client side -> can be web browsers or mobile app.
+
+xss -> cross site resource scripting 
+csrf -> resource forging 
+
+client side storage :
+httponly cookie , in-memory , local storage and session storage , native os keychain 
