@@ -78,57 +78,69 @@ export default function LandingPage({ categories = [], onExploreTopic, onStartPr
           </p>
         </div>
 
-        <div className="pioneer-category-grid">
-          {categories.map((cat, idx) => {
-            const catQuestions = cat.topics.reduce(
-              (qSum, t) => qSum + (t.questions?.length || 0),
-              0
-            );
-            const firstTopic = cat.topics[0];
+        {categories.length === 0 ? (
+          <div className="pioneer-empty-box">
+            <h3>No topics added yet</h3>
+            <p>
+              Start from scratch by adding your first category, topic, PDF notes, or practice questions in Admin Studio.
+            </p>
+            <button type="button" className="pioneer-btn-primary" onClick={onGoToAdmin}>
+              Open Admin Studio →
+            </button>
+          </div>
+        ) : (
+          <div className="pioneer-category-grid">
+            {categories.map((cat, idx) => {
+              const catQuestions = cat.topics.reduce(
+                (qSum, t) => qSum + (t.questions?.length || 0),
+                0
+              );
+              const firstTopic = cat.topics[0];
 
-            return (
-              <div
-                key={cat.category || idx}
-                className="pioneer-cat-card"
-                onClick={() => onExploreTopic(firstTopic, cat.category)}
-                role="button"
-                tabIndex={0}
-              >
-                <div className="pioneer-cat-top">
-                  <span className="pioneer-cat-qcount">{catQuestions} Questions</span>
-                </div>
+              return (
+                <div
+                  key={cat.category || idx}
+                  className="pioneer-cat-card"
+                  onClick={() => onExploreTopic(firstTopic, cat.category)}
+                  role="button"
+                  tabIndex={0}
+                >
+                  <div className="pioneer-cat-top">
+                    <span className="pioneer-cat-qcount">{catQuestions} Questions</span>
+                  </div>
 
-                <h3 className="pioneer-cat-title">{cat.category}</h3>
+                  <h3 className="pioneer-cat-title">{cat.category}</h3>
 
-                <div className="pioneer-cat-topics-list">
-                  {cat.topics.slice(0, 3).map((topic) => (
-                    <span
-                      key={topic.id}
-                      className="pioneer-topic-pill"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onExploreTopic(topic, cat.category);
-                      }}
-                    >
-                      {topic.title}
+                  <div className="pioneer-cat-topics-list">
+                    {cat.topics.slice(0, 3).map((topic) => (
+                      <span
+                        key={topic.id}
+                        className="pioneer-topic-pill"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onExploreTopic(topic, cat.category);
+                        }}
+                      >
+                        {topic.title}
+                      </span>
+                    ))}
+                    {cat.topics.length > 3 && (
+                      <span className="pioneer-topic-pill more">
+                        +{cat.topics.length - 3} more
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="pioneer-cat-footer">
+                    <span className="pioneer-cat-explore-link">
+                      Open Track →
                     </span>
-                  ))}
-                  {cat.topics.length > 3 && (
-                    <span className="pioneer-topic-pill more">
-                      +{cat.topics.length - 3} more
-                    </span>
-                  )}
+                  </div>
                 </div>
-
-                <div className="pioneer-cat-footer">
-                  <span className="pioneer-cat-explore-link">
-                    Open Track →
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       {/* 3. Why Pioneer / Experience Section */}

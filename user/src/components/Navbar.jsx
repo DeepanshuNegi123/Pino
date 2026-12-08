@@ -116,6 +116,22 @@ export default function Navbar({
             Study Notes & PDFs
           </button>
 
+          <button
+            type="button"
+            className={`pioneer-nav-link ${isActive('/login') ? 'active' : ''}`}
+            onClick={() => handleNavClick('login')}
+          >
+            Login
+          </button>
+
+          <button
+            type="button"
+            className={`pioneer-nav-link ${isActive('/register') ? 'active' : ''}`}
+            onClick={() => handleNavClick('register')}
+          >
+            Register
+          </button>
+
           {/* Admin Route Link */}
           <button
             type="button"
@@ -190,6 +206,22 @@ export default function Navbar({
               onClick={() => handleNavClick('materials')}
             >
               Study Notes & PDFs
+            </button>
+
+            <button
+              type="button"
+              className={`pioneer-mobile-nav-link ${isActive('/login') ? 'active' : ''}`}
+              onClick={() => handleNavClick('login')}
+            >
+              Login
+            </button>
+
+            <button
+              type="button"
+              className={`pioneer-mobile-nav-link ${isActive('/register') ? 'active' : ''}`}
+              onClick={() => handleNavClick('register')}
+            >
+              Register
             </button>
 
             <button

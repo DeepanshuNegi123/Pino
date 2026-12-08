@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Routes, Route, useNavigate, useLocation, Navigate, useFetcher } from 'react-router-dom';
+import { Routes, Route, useNavigate, useLocation, useParams, Navigate, useFetcher } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import LandingPage from './components/LandingPage';
 import CoursePage from './components/CoursePage';
@@ -7,14 +7,29 @@ import SidebarExplorer from './components/SidebarExplorer';
 import QuestionCard from './components/QuestionCard';
 import MaterialViewer from './components/MaterialViewer';
 import AdminDashboard from './components/AdminDashboard';
-import { defaultTopics } from './data/mockTopics';
+import LoginPage from './components/LoginPage';
+import RegisterPage from './components/RegisterPage';
 import { savePdfToStorage, loadAllSavedPdfs } from './utils/pdfStorage';
 import './App.css';
 import Loader from  './components/loader';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
-const LOCAL_STORAGE_KEY = 'pioneer_saved_categories_v2';
-const ADMIN_API_KEY = 'pioneer-admin-secret-2026';
+const LOCAL_STORAGE_KEY = 'pioneer_saved_categories_v3';
+
+const getAuthHeaders = (includeJson = true) => {
+  const headers = {};
+  if (includeJson) headers['Content-Type'] = 'application/json';
+  const token = localStorage.getItem('pioneer_auth_token');
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+};
+
+const slugifyCourse = (name = '') =>
+  String(name)
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 export default function App() {
   const navigate = useNavigate();
@@ -24,6 +39,8 @@ export default function App() {
   const currentRoute = (() => {
     const p = location.pathname;
     if (p.startsWith('/admin')) return 'admin';
+    if (p.startsWith('/login')) return 'login';
+    if (p.startsWith('/register')) return 'register';
     if (p.startsWith('/practice')) return 'practice';
     if (p.startsWith('/notes')) return 'materials';
     if (p.startsWith('/course')) return 'course';
@@ -43,16 +60,14 @@ export default function App() {
     } catch (e) {
       console.warn('Could not read cached categories:', e);
     }
-    return defaultTopics;
+    return [];
   });
 
   const [selectedTopic, setSelectedTopic] = useState(
-    () => categories[0]?.topics[0] || defaultTopics[0]?.topics[0] || null
+    () => categories[0]?.topics?.[0] || null
   );
 
   const [searchQuery, setSearchQuery] = useState('');
-
-  // Selected course (category) for the course detail page
   const [selectedCourse, setSelectedCourse] = useState(null);
 
   // Responsive sidebar: default open on desktop (>900px), closed on mobile
@@ -78,9 +93,11 @@ export default function App() {
   };
 
   // Real URL navigation — replaces all window.location.hash calls
-  const navigateTo = (route) => {
+  const navigateTo = (route, slug = '') => {
     if (route === 'admin') navigate('/admin');
-    else if (route === 'course') navigate('/course');
+    else if (route === 'login') navigate('/login');
+    else if (route === 'register') navigate('/register');
+    else if (route === 'course') navigate(slug ? `/course/${slug}` : '/course');
     else if (route === 'practice') navigate('/practice');
     else if (route === 'materials') navigate('/notes');
     else navigate('/');
@@ -196,6 +213,7 @@ export default function App() {
           {
             category: categoryName,
             icon: '',
+            price: 'none',
             topics: [topic]
           }
         ];
@@ -208,10 +226,7 @@ export default function App() {
     try {
       await fetch(`${API_BASE}/topics`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-key': ADMIN_API_KEY
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ categoryName, categoryIcon, topic })
       });
     } catch (err) {
@@ -255,10 +270,7 @@ export default function App() {
       try {
         await fetch(`${API_BASE}/topics/${topicId}/materials`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-key': ADMIN_API_KEY
-          },
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             title: s3Material.title,
             type: 'pdf',
@@ -297,10 +309,7 @@ export default function App() {
       try {
         await fetch(`${API_BASE}/topics/${topicId}/materials`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-admin-key': ADMIN_API_KEY
-          },
+          headers: getAuthHeaders(),
           body: JSON.stringify({
             title: saved.title,
             type: 'pdf',
@@ -366,10 +375,7 @@ export default function App() {
     try {
       await fetch(`${API_BASE}/topics/${topicId}/questions`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-admin-key': ADMIN_API_KEY
-        },
+        headers: getAuthHeaders(),
         body: JSON.stringify(newQuestion)
       });
     } catch (err) {
@@ -400,9 +406,7 @@ export default function App() {
     try {
       await fetch(`${API_BASE}/topics/${topicId}/materials/${materialId}`, {
         method: 'DELETE',
-        headers: {
-          'x-admin-key': ADMIN_API_KEY
-        }
+        headers: getAuthHeaders(false)
       });
     } catch (err) {
       console.warn('Backend delete sync failed:', err);
@@ -411,26 +415,29 @@ export default function App() {
     showToast('Material removed.');
   };
 
-  // User click on category / topic from Landing Page -> open Course Detail Page
+  // User click on course card from Landing Page -> open separate Course Outline Page
   const handleExploreCourseFromLanding = (topic, categoryName) => {
-    // Find the full category object
     const cat = categories.find(
-      (c) => c.category === categoryName || c.topics.some((t) => t.id === topic.id)
+      (c) => c.category === categoryName || (topic && c.topics?.some((t) => t.id === topic.id))
     );
     if (cat) {
       setSelectedCourse(cat);
-      navigateTo('course');
-    } else {
-      // Fallback: go directly to practice
+      navigateTo('course', cat.slug || slugifyCourse(cat.category));
+    } else if (topic) {
       setSelectedTopic(topic);
       navigateTo('practice');
     }
   };
 
-  // From course page, start practicing a specific topic
+  // From course page, open a specific topic in Practice or Notes
   const handleStartTopicFromCourse = (topic) => {
     setSelectedTopic(topic);
     navigateTo('practice');
+  };
+
+  const handleOpenNotesFromCourse = (topic) => {
+    setSelectedTopic(topic);
+    navigateTo('materials');
   };
 
  
@@ -508,19 +515,29 @@ export default function App() {
           }
         />
 
-        {/* /course → Course Detail Page */}
+        {/* /course/:courseSlug and /course → Separate Course Page for each card */}
+        <Route
+          path="/course/:courseSlug"
+          element={
+            <CoursePageRoute
+              categories={categories}
+              selectedCourse={selectedCourse}
+              onBack={() => navigateTo('landing')}
+              onStartTopic={handleStartTopicFromCourse}
+              onOpenNotes={handleOpenNotesFromCourse}
+            />
+          }
+        />
         <Route
           path="/course"
           element={
-            selectedCourse ? (
-              <CoursePage
-                category={selectedCourse}
-                onBack={() => navigateTo('landing')}
-                onStartTopic={handleStartTopicFromCourse}
-              />
-            ) : (
-              <Navigate to="/" replace />
-            )
+            <CoursePageRoute
+              categories={categories}
+              selectedCourse={selectedCourse}
+              onBack={() => navigateTo('landing')}
+              onStartTopic={handleStartTopicFromCourse}
+              onOpenNotes={handleOpenNotesFromCourse}
+            />
           }
         />
 
@@ -560,6 +577,16 @@ export default function App() {
               navigateTo={navigateTo}
             />
           }
+        />
+
+        {/* /login and /register → Optional Account Pages */}
+        <Route
+          path="/login"
+          element={<LoginPage showToast={showToast} />}
+        />
+        <Route
+          path="/register"
+          element={<RegisterPage showToast={showToast} />}
         />
 
         {/* Catch-all → redirect to home */}
@@ -747,5 +774,29 @@ function ExplorerLayout({
         )}
       </main>
     </div>
+  );
+}
+
+// ─── Course Route Resolver (supports /course/:courseSlug and /course) ─────────
+function CoursePageRoute({ categories, selectedCourse, onBack, onStartTopic, onOpenNotes }) {
+  const { courseSlug } = useParams();
+
+  const matchedCourse = courseSlug
+    ? categories.find(
+        (c) => (c.slug || slugifyCourse(c.category)) === courseSlug
+      ) || selectedCourse
+    : selectedCourse;
+
+  if (!matchedCourse) {
+    return <Navigate to="/" replace />;
+  }
+
+  return (
+    <CoursePage
+      category={matchedCourse}
+      onBack={onBack}
+      onStartTopic={onStartTopic}
+      onOpenNotes={onOpenNotes}
+    />
   );
 }

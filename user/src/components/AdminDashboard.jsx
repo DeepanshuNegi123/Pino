@@ -47,31 +47,31 @@ export default function AdminDashboard({
   const [s3Url, setS3Url] = useState('');
   const [pdfFile, setPdfFile] = useState(null);
   const [pdfTitle, setPdfTitle] = useState('');
-  const [pdfCategoryMode, setPdfCategoryMode] = useState('existing'); // 'existing' | 'new'
-  const [pdfCategory, setPdfCategory] = useState(categories[0]?.category || 'Quantitative Aptitude');
+  const [pdfCategoryMode, setPdfCategoryMode] = useState(categories.length > 0 ? 'existing' : 'new'); // 'existing' | 'new'
+  const [pdfCategory, setPdfCategory] = useState(categories[0]?.category || '');
   const [newPdfCategoryName, setNewPdfCategoryName] = useState('');
 
-  const [pdfTopicMode, setPdfTopicMode] = useState('existing'); // 'existing' | 'new'
-  const [pdfTopicId, setPdfTopicId] = useState(categories[0]?.topics[0]?.id || '');
+  const [pdfTopicMode, setPdfTopicMode] = useState(categories.length > 0 ? 'existing' : 'new'); // 'existing' | 'new'
+  const [pdfTopicId, setPdfTopicId] = useState(categories[0]?.topics?.[0]?.id || '');
   const [newPdfTopicTitle, setNewPdfTopicTitle] = useState('');
   const [newPdfTopicSummary, setNewPdfTopicSummary] = useState('');
 
   const [isUploading, setIsUploading] = useState(false);
 
   // Dedicated "Create Course / Topic" Form State
-  const [courseCategoryMode, setCourseCategoryMode] = useState('existing');
-  const [courseCategory, setCourseCategory] = useState(categories[0]?.category || 'Quantitative Aptitude');
+  const [courseCategoryMode, setCourseCategoryMode] = useState(categories.length > 0 ? 'existing' : 'new');
+  const [courseCategory, setCourseCategory] = useState(categories[0]?.category || '');
   const [newCourseCatName, setNewCourseCatName] = useState('');
   const [newCourseTopicTitle, setNewCourseTopicTitle] = useState('');
   const [newCourseTopicSummary, setNewCourseTopicSummary] = useState('');
 
   // Question Form State
-  const [qCategoryMode, setQCategoryMode] = useState('existing');
-  const [qCategory, setQCategory] = useState(categories[0]?.category || 'Quantitative Aptitude');
+  const [qCategoryMode, setQCategoryMode] = useState(categories.length > 0 ? 'existing' : 'new');
+  const [qCategory, setQCategory] = useState(categories[0]?.category || '');
   const [newQCategoryName, setNewQCategoryName] = useState('');
 
-  const [qTopicMode, setQTopicMode] = useState('existing');
-  const [qTopicId, setQTopicId] = useState(categories[0]?.topics[0]?.id || '');
+  const [qTopicMode, setQTopicMode] = useState(categories.length > 0 ? 'existing' : 'new');
+  const [qTopicId, setQTopicId] = useState(categories[0]?.topics?.[0]?.id || '');
   const [newQTopicTitle, setNewQTopicTitle] = useState('');
   const [newQTopicSummary, setNewQTopicSummary] = useState('');
 
@@ -192,9 +192,11 @@ export default function AdminDashboard({
       setNewPdfTopicTitle('');
       setNewPdfTopicSummary('');
       setNewPdfCategoryName('');
+      setPdfCategory(finalCategoryName);
+      setPdfTopicId(targetTopicId);
       setPdfTopicMode('existing');
       setPdfCategoryMode('existing');
-      showToast('✅ PDF uploaded & attached to topic successfully!');
+      showToast(' PDF uploaded & attached to topic successfully!');
     } catch (err) {
       showToast('Failed to upload PDF: ' + err.message);
     } finally {
@@ -243,6 +245,7 @@ export default function AdminDashboard({
     setNewCourseTopicTitle('');
     setNewCourseTopicSummary('');
     setNewCourseCatName('');
+    setCourseCategory(finalCategoryName);
     setCourseCategoryMode('existing');
     showToast(`✅ Created topic "${newTopic.title}" in ${finalCategoryName}!`);
   };
@@ -314,6 +317,10 @@ export default function AdminDashboard({
     setOptC('');
     setOptD('');
     setExplanation('');
+    setQCategory(finalCategoryName);
+    setQTopicId(targetTopicId);
+    setQCategoryMode('existing');
+    setQTopicMode('existing');
     showToast('✅ Question published directly to topic!');
   };
 

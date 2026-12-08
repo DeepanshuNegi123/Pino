@@ -14,8 +14,8 @@ export default function AdminImportModal({
 }) {
   const [selectedFile, setSelectedFile] = useState(null);
   const [docTitle, setDocTitle] = useState('');
-  const [targetCategory, setTargetCategory] = useState(categories[0]?.category || 'Quantitative Aptitude');
-  const [targetTopicId, setTargetTopicId] = useState(activeTopicId || categories[0]?.topics[0]?.id || '');
+  const [targetCategory, setTargetCategory] = useState(categories[0]?.category || '');
+  const [targetTopicId, setTargetTopicId] = useState(activeTopicId || categories[0]?.topics?.[0]?.id || '');
   const [errorMsg, setErrorMsg] = useState('');
 
   if (!isOpen) return null;
